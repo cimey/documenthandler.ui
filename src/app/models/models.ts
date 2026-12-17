@@ -1,12 +1,6 @@
 export type EventStatus = 'Active' | 'Completed' | 'Pending' | 'Archived';
-export type DocumentCategory =
-  | 'Contract'
-  | 'Government'
-  | 'Insurance'
-  | 'Finance'
-  | 'Warranty'
-  | 'Service'
-  | 'Other';
+export const DOCUMENT_CATEGORIES = ['Contract', 'Government', 'Insurance', 'Finance', 'Warranty', 'Service', 'Other'] as const;
+export type DocumentCategory = typeof DOCUMENT_CATEGORIES[number];
 export type FileType = 'pdf' | 'jpg' | 'png' | 'doc' | 'docx' | 'xls' | 'xlsx' | 'txt';
 
 export interface DocFile {
@@ -34,6 +28,8 @@ export interface SubSection {
 
 export interface AppEvent {
   id: string;
+  assetId?: string | null;
+  dueDate?: string | null;
   title: string;
   type: string;
   status: EventStatus;
@@ -50,4 +46,32 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
+}
+export interface PresignedUpload {
+  uploadId: string;
+  uploadUrl: string;
+  fileUrl: string;
+  key: string;
+}
+export interface DocumentResponse {
+  id: string;
+  name: string;
+  category: string;
+  fileType: string;
+  size: string;
+  uploadedAtUtc: string;
+  expiresAtUtc?: string;
+  referenceNumber?: string;
+  notes?: string;
+  fileUrl: string;
+  tags: string[];
+}
+
+export interface EventAttachment {
+  documentId: string;
+  subSectionId: string | null;
+  subSectionName: string | null;
+  eventAttachmentPurpose: number;
+  document: DocumentResponse | null;
+  previewUrl: string | null;
 }

@@ -64,6 +64,11 @@
           <p class="event-desc">{{ event.description }}</p>
         </div>
         <span class="status-badge" [ngClass]="event.status.toLowerCase()">{{ event.status }}</span>
+        @if (event.dueDate; as dueDate) {
+          <small [class.event-overdue]="isOverdue(event)">
+            Due {{ dueDate | date:'MMM d, yyyy' }}{{ isOverdue(event) ? ' · Overdue' : '' }}
+          </small>
+        }
       </div>
       <div class="card-body">
         <div class="meta-row">
