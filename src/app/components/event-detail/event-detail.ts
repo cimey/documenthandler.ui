@@ -1,36 +1,21 @@
 import { ChangeDetectorRef, Component, OnInit, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
-import { AppEvent, SubSection, DocFile, FileType, DocumentCategory } from '../../models/models';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AppEvent, SubSection, DocFile, FileType, DocumentCategory, DOCUMENT_CATEGORIES, EventAttachment } from '../../models/models';
 import { EventService } from '../../services/event.service';
 import { DocumentService } from '../../services/document.service';
-
-interface EventApiResponse {
-  id: string;
-  title?: string;
-  type?: number | string;
-  eventType?: number | string;
-  status?: number | string;
-  description?: string;
-  date?: string;
-  eventDate?: string;
-  emoji?: string;
-  colorClass?: string;
-  tags?: string[];
-  subSections?: unknown[];
-}
-
-interface SectionDraft {
-  title: string;
-  description: string;
-  eventId: string;
-  isRequired: boolean;
-}
+import { EventApiResponse, EventStatusLabels, EventTypeLabels, eventStatusOptions, isEventOverdue, SectionDraft } from '../../models/events.model';
+import { catchError, distinctUntilChanged, map, Observable, of, ReplaySubject, startWith, switchMap } from 'rxjs';
+import { QuillEditorComponent } from 'ngx-quill';
+import { EventPhotos } from '../event-photos/event-photos';
+import { EventAssetPickerComponent } from '../event-asset-picker/event-asset-picker';
+import { AssetService, AssetType } from '../../services/asset.service';
 
 @Component({
   selector: 'app-event-detail',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, QuillEditorComponent, EventPhotos, RouterLink, EventAssetPickerComponent],
   templateUrl: './event-detail.html',
   styleUrl: './event-detail.scss'
 })
@@ -39,40 +24,55 @@ export class EventDetailComponent implements OnInit {
 
   event: AppEvent | undefined;
   isLoading = true;
+  deletingEvent = false;
+  deleteEventError = '';
   expandedSections = new Set<string>();
   uploadingSection: string | null = null;
   uploadError = '';
+  readonly documentCategories = DOCUMENT_CATEGORIES;
+  uploadCategory: DocumentCategory = 'Other';
   sectionActionError = '';
+  removingDocumentId: string | null = null;
+  removeDocumentError = '';
+  removeDocumentErrorId: string | null = null;
   showCreateSectionForm = false;
   newSection: SectionDraft = this.createEmptySectionDraft();
   editingSectionId: string | null = null;
   editSection = { title: '', description: '' };
   sectionActionInProgress: string | null = null;
 
-  private readonly eventTypeLabels: Record<number, string> = {
-    0: 'Vehicle Purchase',
-    1: 'Property Purchase',
-    2: 'Medical',
-    3: 'Travel',
-    4: 'Job',
-    5: 'Renovation',
-    6: 'Other'
-  };
+  eventTypeLabels = EventTypeLabels;
+  readonly isOverdue = isEventOverdue;
+  statusLabels = EventStatusLabels;
+  readonly statuses = eventStatusOptions;
 
-  private readonly statusLabels: Record<number, string> = {
-    0: 'Active',
-    1: 'Completed',
-    2: 'Pending',
-    3: 'Archived'
+  descriptionModules = {
+    toolbar: [
+      ['bold', 'italic', 'underline'],
+      [{ list: 'ordered' }, { list: 'bullet' }],
+      ['link', 'clean']
+    ]
   };
+  
+  activeTab: 'details' | 'documents' | 'photos' = 'details';
+  eventDocuments$?: Observable<{ documents: EventAttachment[]; message: string }>;
+  documentSearch = '';
+  documentSectionFilter = '';
+  private readonly linkedAssetId$ = new ReplaySubject<string | null>(1);
+  readonly assetTypes = AssetType;
+  readonly linkedAsset$ = this.linkedAssetId$.pipe(
+    distinctUntilChanged(),
+    switchMap(id => id ? this.assetService.getById(id).pipe(startWith(null), catchError(() => of(null))) : of(null))
+  );
 
   constructor(
     private route: ActivatedRoute,
     private router: Router,
     private dataService: EventService,
     private documentService: DocumentService,
-    private changeDetectorRef: ChangeDetectorRef
-  ) {}
+    private changeDetectorRef: ChangeDetectorRef,
+    private assetService: AssetService
+  ) { }
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
@@ -99,8 +99,78 @@ export class EventDetailComponent implements OnInit {
     });
   }
 
+  showDocuments(eventId: string): void {
+    if (this.activeTab === 'documents') return;
+
+    this.eventDocuments$ = this.dataService.getEventDocuments(eventId).pipe(
+      map(documents => ({ documents, message: '' })),
+      startWith({ documents: [], message: 'Loading documents…' }),
+      catchError(() => of({ documents: [], message: 'Could not load documents.' }))
+    );
+    this.activeTab = 'documents';
+  }
+
+  filterEventDocuments(documents: EventAttachment[]): EventAttachment[] {
+    const search = this.documentSearch.trim().toLowerCase();
+    return documents.filter(({ document, subSectionId }) =>
+      (!this.documentSectionFilter || (subSectionId ?? 'unassigned') === this.documentSectionFilter) &&
+      (!search || document?.name.toLowerCase().includes(search))
+    );
+  }
+
   goBack(): void {
     this.router.navigate(['/dashboard']);
+  }
+
+  deleteEvent(): void {
+    const event = this.event;
+    if (!event || this.deletingEvent || !window.confirm(
+      `Delete "${event.title}" and its subsections? Uploaded files will remain in your document library.`
+    )) return;
+
+    this.deletingEvent = true;
+    this.deleteEventError = '';
+    this.dataService.deleteEvent(event.id).subscribe({
+      next: () => {
+        void this.router.navigate(['/dashboard'], { replaceUrl: true });
+      },
+      error: () => {
+        this.deletingEvent = false;
+        this.deleteEventError = 'Could not delete the event. Try again.';
+        this.changeDetectorRef.markForCheck();
+      },
+    });
+  }
+
+  removeDocument(document: DocFile): void {
+    const event = this.event;
+    if (!event || this.removingDocumentId !== null) {
+      return;
+    }
+
+    if (!window.confirm(`Remove "${document.name}" from this event? The file will remain in your document library.`)) {
+      return;
+    }
+
+    this.removingDocumentId = document.id;
+    this.removeDocumentError = '';
+    this.removeDocumentErrorId = null;
+
+    this.documentService.detachFromEvent(document.id, event.id).subscribe({
+      next: () => {
+        for (const section of event.subSections) {
+          section.documents = section.documents.filter(item => item.id !== document.id);
+        }
+        this.removingDocumentId = null;
+        this.changeDetectorRef.markForCheck();
+      },
+      error: () => {
+        this.removeDocumentError = 'Could not remove the document. Please try again.';
+        this.removeDocumentErrorId = document.id;
+        this.removingDocumentId = null;
+        this.changeDetectorRef.markForCheck();
+      }
+    });
   }
 
   toggleSection(id: string): void {
@@ -284,7 +354,7 @@ export class EventDetailComponent implements OnInit {
       if (!section || !this.event) return;
 
       this.uploadError = '';
-      this.documentService.upload(file, this.event.id, section.id).subscribe({
+      this.documentService.upload(file, this.event.id, section.id, undefined, this.uploadCategory).subscribe({
         next: (document) => {
           section.documents.push(this.documentService.toDocFile(document));
           this.changeDetectorRef.markForCheck();
@@ -302,6 +372,93 @@ export class EventDetailComponent implements OnInit {
         }
       });
     }
+  }
+
+  viewDocument(id: string) {
+    this.router.navigate(['/view-document', id, this.event?.id])
+  }
+
+  isEditing = false;
+  isSavingEvent = false;
+  eventSaveError = '';
+  editedEvent: AppEvent | null = null;
+
+  editEvent() {
+    if (!this.event) return;
+    this.eventSaveError = '';
+    this.isEditing = true;
+    this.editedEvent = this.event ? {
+      ...this.event,
+      assetId: this.event.assetId ?? null,
+      eventDate: this.event.eventDate.substring(0, 10)
+    } : null;
+  }
+
+  closeEditEventModal() {
+    if (this.isSavingEvent) return;
+    this.isEditing = false;
+    this.editedEvent = null;
+  }
+
+  saveEventChanges() {
+    if (!this.editedEvent || !this.event || this.isSavingEvent || !this.editedEvent.title.trim() || !this.editedEvent.eventDate) {
+      return;
+    }
+    const draft = this.editedEvent;
+    const original = this.event;
+    this.isSavingEvent = true;
+    this.eventSaveError = '';
+
+    // Keep the latest status if the user left it as it was when editing began.
+    this.dataService.getEventById(original.id).pipe(
+      switchMap(current => {
+        const status = draft.status === original.status ? this.toStatusLabel(current.status) : draft.status;
+        return this.dataService.updateEvent(original.id, {
+          title: draft.title.trim(),
+          description: draft.description || null,
+          type: this.toEventEnumValue(current.type, EventTypeLabels),
+          status: this.toEventEnumValue(status, EventStatusLabels),
+          ...(draft.assetId !== original.assetId ? { assetId: draft.assetId ?? null } : {}),
+          ...((draft.dueDate || null) !== (original.dueDate || null) ? { dueDate: draft.dueDate || null } : {}),
+          eventDate: draft.eventDate === original.eventDate.substring(0, 10)
+            ? original.eventDate
+            : `${draft.eventDate}T00:00:00Z`
+        }).pipe(map(() => status));
+      })
+    ).subscribe({
+      next: status => {
+        this.event = {
+          ...original,
+          status,
+          assetId: draft.assetId,
+          dueDate: draft.dueDate || null,
+          title: draft.title.trim(),
+          description: draft.description || '',
+          eventDate: draft.eventDate === original.eventDate.substring(0, 10)
+            ? original.eventDate
+            : `${draft.eventDate}T00:00:00Z`
+        };
+        this.linkedAssetId$.next(this.event.assetId ?? null);
+        this.isSavingEvent = false;
+        this.closeEditEventModal();
+        this.changeDetectorRef.markForCheck();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isSavingEvent = false;
+        const detail: unknown = error.error?.detail;
+        const errors = error.error?.errors as Record<string, string[]> | undefined;
+        this.eventSaveError = typeof detail === 'string' && detail
+          ? detail
+          : Object.values(errors ?? {}).flat()[0] || 'Could not save the event. Please try again.';
+        this.changeDetectorRef.markForCheck();
+      }
+    }
+    )
+  }
+
+  private toEventEnumValue(value: number | string, labels: Record<number, string>): number | string {
+    const key = Object.keys(labels).find(key => labels[Number(key)] === value);
+    return key === undefined ? value : Number(key);
   }
 
   private getFileTypeFromName(fileName: string): FileType {
@@ -324,13 +481,16 @@ export class EventDetailComponent implements OnInit {
     }
 
     const type = this.toEventTypeLabel(event.type ?? event.eventType);
+    this.linkedAssetId$.next(event.assetId ?? null);
 
     return {
       id: event.id,
+      assetId: event.assetId ?? null,
+      dueDate: event.dueDate ?? null,
       title: event.title?.trim() || 'Untitled event',
       type,
       status: this.toStatusLabel(event.status),
-      description: event.description?.trim() || 'No description yet. Add sections below and start uploading supporting files.',
+      description: event.description?.trim() || '',
       eventDate: event.eventDate || event.date || new Date().toISOString(),
       emoji: event.emoji || this.getEmojiForType(type),
       colorClass: event.colorClass || this.getColorForType(type),
@@ -408,8 +568,7 @@ export class EventDetailComponent implements OnInit {
   }
 
   private normalizeCategory(category: string | undefined): DocumentCategory {
-    const allowed: DocumentCategory[] = ['Contract', 'Government', 'Insurance', 'Finance', 'Warranty', 'Service', 'Other'];
-    return allowed.includes(category as DocumentCategory) ? (category as DocumentCategory) : 'Other';
+    return DOCUMENT_CATEGORIES.find(value => value === category) ?? 'Other';
   }
 
   private normalizeFileType(value: string): FileType {
@@ -477,7 +636,7 @@ export class EventDetailComponent implements OnInit {
       title: '',
       description: '',
       isRequired: true,
-      eventId:  ''
+      eventId: ''
     };
   }
 }

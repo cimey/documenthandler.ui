@@ -1,0 +1,20 @@
+<dialog #viewer aria-label="Photo viewer" (close)="reset()"
+  (keydown.arrowleft)="$event.preventDefault(); move(-1)"
+  (keydown.arrowright)="$event.preventDefault(); move(1)">
+  @let photo = photos.at(index);
+  <header>
+    <h3>{{ photo?.name ?? 'Photo' }}</h3>
+    <button class="btn" type="button" autofocus (click)="viewer.close()">Close</button>
+  </header>
+  @if (photo) {
+    <img [src]="photo.url" [alt]="photo.name"
+      (touchstart)="startSwipe($event)" (touchend)="finishSwipe($event)" (touchcancel)="cancelSwipe()">
+    @if (photos.length > 1) {
+      <div class="viewer-navigation" role="group" aria-label="Photo navigation">
+        <button class="btn" type="button" [disabled]="index === 0" (click)="move(-1)">Previous</button>
+        <span aria-live="polite">{{ index + 1 }} of {{ photos.length }}</span>
+        <button class="btn" type="button" [disabled]="index === photos.length - 1" (click)="move(1)">Next</button>
+      </div>
+    }
+  }
+</dialog>

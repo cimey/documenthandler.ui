@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { EventService } from '../../services/event.service';
 import { AppEvent, EventStatus } from '../../models/models';
 import { CreateEventComponent } from '../create-event/create-event';
+import { isEventOverdue } from '../../models/events.model';
 
 @Component({
   selector: 'app-dashboard',
@@ -13,6 +14,7 @@ import { CreateEventComponent } from '../create-event/create-event';
   styleUrl: './dashboard.scss'
 })
 export class DashboardComponent implements OnInit {
+  readonly isOverdue = isEventOverdue;
   @ViewChild(CreateEventComponent) createEventComponent: CreateEventComponent | undefined;
 
   events: AppEvent[] = [];

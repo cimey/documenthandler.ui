@@ -1,53 +1,47 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { map, Observable, switchMap } from 'rxjs';
-import { DocFile } from '../models/models';
-
-interface PresignedUpload {
-  uploadUrl: string;
-  fileUrl: string;
-  key: string;
-}
-
-interface DocumentResponse {
-  id: string;
-  name: string;
-  category: string;
-  fileType: string;
-  size: string;
-  uploadedAtUtc: string;
-  expiresAtUtc?: string;
-  referenceNumber?: string;
-  notes?: string;
-  fileUrl: string;
-  tags: string[];
-}
+import { map, Observable, of, switchMap } from 'rxjs';
+import { DOCUMENT_CATEGORIES, DocFile, DocumentCategory, DocumentResponse, PresignedUpload } from '../models/models';
 
 @Injectable({ providedIn: 'root' })
 export class DocumentService {
-  private readonly apiUrl = 'http://localhost:8080/api';
+  private readonly apiUrl = 'http://localhost:5181/api';
   private readonly http = inject(HttpClient);
 
-  upload(file: File, eventId: string, subSectionId: string): Observable<DocumentResponse> {
+  detachFromEvent(documentId: string, eventId: string): Observable<void> {
+    return this.http.delete<void>(
+      `${this.apiUrl}/document-events/${documentId}/${eventId}`
+    );
+  }
+
+  upload(file: File, eventId?: string, subSectionId?: string, attachmentPurpose = 0,
+    category: DocumentCategory = 'Other'): Observable<DocumentResponse> {
     const contentType = file.type || 'application/octet-stream';
 
     return this.http.post<PresignedUpload>(`${this.apiUrl}/documents/presigned-url`, {
       fileName: file.name,
-      contentType
+      contentType,
+      eventId,
+      subSectionId,
+      attachmentPurpose,
+      sizeBytes: file.size
     }).pipe(
       switchMap((signed) =>
         this.http.put(signed.uploadUrl, file, {
           headers: { 'Content-Type': contentType },
           responseType: 'text'
-        }).pipe(switchMap(() => this.notifyUpload(file, signed.fileUrl)))
+        }).pipe(switchMap(() => this.notifyUpload(file, signed.fileUrl, category)))
       ),
-      switchMap((document) =>
-        this.http.post(`${this.apiUrl}/document-events`, {
+      switchMap((document) => {
+        if (!eventId) return of(document);
+
+        return this.http.post(`${this.apiUrl}/document-events`, {
           documentId: document.id,
           eventId,
-          subSectionId: this.isGuid(subSectionId) ? subSectionId : null
-        }).pipe(map(() => document))
-      )
+          subSectionId,
+          attachmentPurpose
+        }).pipe(map(() => document));
+      })
     );
   }
 
@@ -55,7 +49,7 @@ export class DocumentService {
     return {
       id: document.id,
       name: document.name,
-      category: 'Other',
+      category: DOCUMENT_CATEGORIES.find(category => category === document.category) ?? 'Other',
       fileType: this.fileType(document.fileType),
       uploadDate: document.uploadedAtUtc,
       expiryDate: document.expiresAtUtc,
@@ -67,10 +61,28 @@ export class DocumentService {
     };
   }
 
-  private notifyUpload(file: File, fileUrl: string): Observable<DocumentResponse> {
+  getAll(): Observable<DocumentResponse[]> {
+    return this.http.get<DocumentResponse[]>(`${this.apiUrl}/documents`);
+  }
+
+  getById(id: string): Observable<DocumentResponse> {
+    return this.http.get<DocumentResponse>(`${this.apiUrl}/documents/${id}`);
+  }
+
+  updateCategory(id: string, category: DocumentCategory): Observable<void> {
+    return this.http.patch<void>(`${this.apiUrl}/documents/${id}/category`, { category });
+  }
+
+  getDownloadUrl(id: string): Observable<{ url: string }> {
+    return this.http.get<{ url: string }>(`${this.apiUrl}/documents/presigned-url`, {
+      params: { documentId: id },
+    });
+  }
+
+  private notifyUpload(file: File, fileUrl: string, category: DocumentCategory): Observable<DocumentResponse> {
     return this.http.post<DocumentResponse>(`${this.apiUrl}/documents`, {
       name: file.name,
-      category: 'Other',
+      category,
       fileType: this.extension(file.name),
       size: this.formatFileSize(file.size),
       expiresAtUtc: null,
@@ -95,9 +107,5 @@ export class DocumentService {
     const units = ['B', 'KB', 'MB', 'GB'];
     const unit = Math.floor(Math.log(bytes) / Math.log(1024));
     return `${Math.round((bytes / Math.pow(1024, unit)) * 10) / 10} ${units[unit]}`;
-  }
-
-  private isGuid(value: string): boolean {
-    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
   }
 }

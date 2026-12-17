@@ -51,6 +51,14 @@
   </div>
 
   <!-- Results Info -->
+  @if (loading) {
+    <p class="results-info" role="status">Loading documents…</p>
+  } @else if (loadError) {
+    <div class="results-info">
+      <p role="alert">Could not load documents.</p>
+      <button type="button" class="btn btn-secondary" (click)="loadDocuments()">Try again</button>
+    </div>
+  } @else {
   <div class="results-info">
     Showing {{ filteredDocuments.length }} of {{ allDocuments.length }} documents
   </div>
@@ -83,9 +91,11 @@
           </div>
         </div>
         <div class="col-event">
-          <a href="javascript:void(0)" class="event-link" (click)="$event.preventDefault()">
-            {{ doc.eventTitle }}
-          </a>
+          @if (doc.eventId) {
+            <a class="event-link" [routerLink]="['/event', doc.eventId]">{{ doc.eventTitle }}</a>
+          } @else {
+            <span>—</span>
+          }
         </div>
         <div class="col-category">
           <span class="category-badge" [ngClass]="doc.category.toLowerCase()">
@@ -93,7 +103,7 @@
           </span>
         </div>
         <div class="col-uploaded">
-          {{ doc.uploadDate | date: 'MMM d, yyyy' }}
+          {{ doc.uploadDate | date: 'MMM d, yyyy, HH:mm' }}
         </div>
         <div class="col-expiry">
           {{ doc.expiryDate ? (doc.expiryDate | date: 'MMM d, yyyy') : '—' }}
@@ -110,15 +120,9 @@
               <circle cx="12" cy="12" r="3"></circle>
             </svg>
           </button>
-          <button class="action-btn" title="Download">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="8 17 12 21 16 17"></polyline>
-              <line x1="12" y1="12" x2="12" y2="21"></line>
-              <path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29"></path>
-            </svg>
-          </button>
         </div>
       </div>
     </div>
   </div>
+  }
 </div>

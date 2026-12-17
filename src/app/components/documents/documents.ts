@@ -1,8 +1,11 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
-import { MockDataService } from '../../services/mock-data.service';
+import { Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, finalize, forkJoin, of } from 'rxjs';
+import { DocumentService } from '../../services/document.service';
+import { EventService } from '../../services/event.service';
 
 interface DocumentWithContext {
   id: string;
@@ -14,61 +17,87 @@ interface DocumentWithContext {
   size: string;
   tags: string[];
   referenceNumber?: string;
-  eventTitle: string;
-  eventId: string;
-  subSectionName: string;
+  eventTitle?: string;
+  eventId?: string;
+  subSectionName?: string;
 }
 
 @Component({
   selector: 'app-documents',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './documents.html',
   styleUrl: './documents.scss'
 })
 export class DocumentsComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
   allDocuments: DocumentWithContext[] = [];
   filteredDocuments: DocumentWithContext[] = [];
   searchQuery = '';
   selectedCategory = 'All';
   selectedStatus = 'All';
   sortBy = 'newest';
+  loading = false;
+  loadError = false;
 
   categories: string[] = [];
   statuses = ['All', 'Valid', 'Expiring Soon', 'Expired'];
 
-  constructor(private dataService: MockDataService, private router: Router) {}
+  constructor(
+    private documentService: DocumentService,
+    private eventService: EventService,
+    private router: Router,
+    private changeDetector: ChangeDetectorRef
+  ) {}
 
   ngOnInit(): void {
     this.loadDocuments();
   }
 
   loadDocuments(): void {
-    this.allDocuments = [];
-    const events = this.dataService.getEvents();
+    if (this.loading) return;
+    this.loading = true;
+    this.loadError = false;
 
-    for (const event of events) {
-      for (const section of event.subSections) {
-        for (const doc of section.documents) {
-          this.allDocuments.push({
-            ...doc,
-            eventTitle: event.title,
-            eventId: event.id,
-            subSectionName: section.title
-          });
+    forkJoin({
+      documents: this.documentService.getAll(),
+      events: this.eventService.getEvents().pipe(catchError(() => of([]))),
+    }).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => {
+        this.loading = false;
+        this.changeDetector.markForCheck();
+      })
+    ).subscribe({
+      next: ({ documents, events }) => {
+        const context = new Map<string, Pick<DocumentWithContext, 'eventId' | 'eventTitle' | 'subSectionName'>>();
+        for (const event of events) {
+          for (const section of event.subSections) {
+            for (const doc of section.documents) {
+              if (!context.has(doc.id)) {
+                context.set(doc.id, { eventTitle: event.title, eventId: event.id, subSectionName: section.title });
+              }
+            }
+          }
         }
-      }
-    }
-
-    this.categories = ['All', ...new Set(this.allDocuments.map(d => d.category))];
-    this.applyFilters();
+        this.allDocuments = documents.map(doc => ({
+          ...doc,
+          uploadDate: doc.uploadedAtUtc,
+          expiryDate: doc.expiresAtUtc,
+          ...context.get(doc.id),
+        }));
+        this.categories = ['All', ...new Set(this.allDocuments.map(doc => doc.category))];
+        this.applyFilters();
+      },
+      error: () => { this.loadError = true; },
+    });
   }
 
   applyFilters(): void {
     this.filteredDocuments = this.allDocuments.filter(doc => {
       const matchSearch = !this.searchQuery ||
         doc.name.toLowerCase().includes(this.searchQuery.toLowerCase()) ||
-        doc.eventTitle.toLowerCase().includes(this.searchQuery.toLowerCase()) ||
+        doc.eventTitle?.toLowerCase().includes(this.searchQuery.toLowerCase()) ||
         doc.tags.some(t => t.toLowerCase().includes(this.searchQuery.toLowerCase()));
 
       const matchCategory = this.selectedCategory === 'All' || doc.category === this.selectedCategory;
@@ -119,7 +148,8 @@ export class DocumentsComponent implements OnInit {
   onSortChange(): void { this.sortDocuments(); }
 
   viewDocument(doc: DocumentWithContext): void {
-    this.router.navigate(['/view-document', doc.id, doc.eventId]);
+    const route = doc.eventId ? ['/view-document', doc.id, doc.eventId] : ['/view-document', doc.id];
+    this.router.navigate(route);
   }
 
   getStatusLabel(doc: DocumentWithContext): string {
@@ -140,6 +170,6 @@ export class DocumentsComponent implements OnInit {
   }
 
   goBack(): void {
-    this.router.navigate(['/']);
+    this.router.navigate(['/dashboard']);
   }
 }

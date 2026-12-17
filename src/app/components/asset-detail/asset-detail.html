@@ -1,0 +1,169 @@
+<section class="asset-page">
+  <a routerLink="/assets">Back to Assets</a>
+
+  @if (detail$ | async; as detail) {
+    @if (detail.status === 'ready') {
+      <header class="asset-summary">
+        <p>{{ types[detail.asset.type] }}</p>
+        <h1>{{ detail.asset.name }}</h1>
+        @if (detail.asset.propertyDetails; as property) {
+          @if (property.address) { <p>{{ property.address }}</p> }
+          @if (property.propertyKind) { <p>{{ property.propertyKind }}</p> }
+        }
+        @if (detail.asset.vehicleDetails; as vehicle) {
+          @if (vehicle.make || vehicle.model || vehicle.modelYear) {
+            <p>{{ vehicle.make }} {{ vehicle.model }} {{ vehicle.modelYear }}</p>
+          }
+          @if (vehicle.registrationPlate) { <p>{{ vehicle.registrationPlate }}</p> }
+        }
+        @if (detail.asset.notes) { <p class="asset-notes">{{ detail.asset.notes }}</p> }
+        <div class="asset-summary-actions">
+          <button type="button" class="btn btn-secondary" [disabled]="deleting || !!editDraft"
+            (click)="editAsset(detail.asset)">Edit asset</button>
+          <button type="button" class="btn btn-danger" [disabled]="deleting || uploading || !!editDraft"
+            (click)="deleteAsset(detail.asset)">{{ deleting ? 'Deleting…' : 'Delete asset' }}</button>
+        </div>
+        @if (deleteError) { <p role="alert">{{ deleteError }}</p> }
+      </header>
+
+      @if (editDraft; as draft) {
+        <form class="attachments-panel asset-edit" #editForm="ngForm" (ngSubmit)="editForm.valid && saveAsset()">
+          <h2>Edit asset</h2>
+          <div class="asset-edit-fields">
+            <label>Name <input name="name" [(ngModel)]="draft.name" maxlength="250" required></label>
+            @if (draft.propertyDetails; as property) {
+              <label>Address <input name="address" [(ngModel)]="property.address" maxlength="500"></label>
+              <label>Property kind <input name="propertyKind" [(ngModel)]="property.propertyKind" maxlength="100"></label>
+            }
+            @if (draft.vehicleDetails; as vehicle) {
+              <label>Make <input name="make" [(ngModel)]="vehicle.make" maxlength="100"></label>
+              <label>Model <input name="model" [(ngModel)]="vehicle.model" maxlength="100"></label>
+              <label>Model year <input type="number" step="1" name="modelYear" [(ngModel)]="vehicle.modelYear"></label>
+              <label>Registration plate <input name="plate" [(ngModel)]="vehicle.registrationPlate" maxlength="32"></label>
+            }
+            <label class="asset-edit-notes">Notes <textarea name="notes" [(ngModel)]="draft.notes" rows="3"></textarea></label>
+          </div>
+          @if (editError) { <p role="alert">{{ editError }}</p> }
+          <div class="asset-summary-actions">
+            <button type="button" class="btn btn-secondary" [disabled]="savingEdit" (click)="editDraft = null">Cancel</button>
+            <button type="submit" class="btn btn-primary" [disabled]="savingEdit || editForm.invalid || !draft.name.trim()">
+              {{ savingEdit ? 'Saving…' : 'Save changes' }}
+            </button>
+          </div>
+        </form>
+      }
+
+      <div class="asset-tabs" role="group" aria-label="Asset views">
+        <button type="button" [attr.aria-pressed]="activePurpose === purposes.Photo"
+          (click)="activePurpose = purposes.Photo; uploadError = ''">Photos</button>
+        <button type="button" [attr.aria-pressed]="activePurpose === purposes.SupportingDocument"
+          (click)="activePurpose = purposes.SupportingDocument; uploadError = ''">Documents</button>
+        <button type="button" [attr.aria-pressed]="activePurpose === 'events'"
+          (click)="showEvents(detail.asset.id)">Events</button>
+      </div>
+
+      @let purpose = activePurpose;
+      @if (purpose === 'events') {
+        <section class="attachments-panel" aria-label="Linked events">
+          <app-create-event [initialAssetId]="detail.asset.id" (eventCreated)="showEvents(detail.asset.id)" />
+          @if (timeline$ | async; as timeline) {
+            @if (timeline.message) {
+              <p role="status">{{ timeline.message }}</p>
+            } @else {
+              <ul class="document-list asset-timeline">
+                @for (event of timeline.events; track event.id) {
+                  <li>
+                    <div>
+                      <strong><a [routerLink]="['/event', event.id]">{{ event.title }}</a></strong>
+                      <small>{{ event.eventDate | date:'mediumDate' : 'UTC' }} · {{ event.type }}</small>
+                    </div>
+                    <span>{{ event.status }}</span>
+                  </li>
+                } @empty {
+                  <li>No events linked to this asset yet.</li>
+                }
+              </ul>
+            }
+          }
+        </section>
+      } @else {
+      <div class="attachments-panel">
+        <div class="upload-control file-upload">
+          @if (purpose === purposes.SupportingDocument) {
+            <label>
+              Category
+              <select [(ngModel)]="uploadCategory" [disabled]="deleting || uploading">
+                @for (category of documentCategories; track category) {
+                  <option [ngValue]="category">{{ category }}</option>
+                }
+              </select>
+            </label>
+          }
+          <label>
+            {{ activePurpose === purposes.Photo ? 'Upload a photo' : 'Upload a document' }}
+            <input type="file" [attr.accept]="activePurpose === purposes.Photo ? 'image/jpeg,image/png,image/webp' : null"
+              [attr.aria-describedby]="activePurpose === purposes.Photo ? 'photo-upload-hint' : null"
+              [disabled]="deleting || uploading || detail.attachmentStatus !== 'ready'"
+              (change)="upload($event, detail.asset.id, purpose)">
+          </label>
+          @if (activePurpose === purposes.Photo) {
+            <small id="photo-upload-hint">JPEG, PNG, or WebP · up to 10 MiB</small>
+          }
+          @if (uploading) { <p role="status">Uploading…</p> }
+          @if (uploadError) { <p role="alert">{{ uploadError }}</p> }
+        </div>
+
+        @if (detail.attachmentStatus === 'loading') {
+          <p role="status">Loading attachments…</p>
+        } @else if (detail.attachmentStatus === 'error') {
+          <p role="alert">Could not load attachments for this asset.</p>
+          <button type="button" class="btn" (click)="retry()">Try again</button>
+        } @else if (activePurpose === purposes.Photo) {
+          <ul class="photo-grid">
+            @for (photo of detail.photos; track photo.documentId) {
+              <li>
+                @if (photo.url) {
+                  <button type="button" [attr.aria-label]="'View ' + photo.name"
+                    (click)="photoViewer.open(photo.documentId, detail.photos)">
+                    <img [src]="photo.url" alt="" loading="lazy">
+                  </button>
+                } @else {
+                  <span class="unavailable">Preview unavailable</span>
+                }
+                <span>{{ photo.name }}</span>
+              </li>
+            } @empty {
+              <li>No photos attached yet.</li>
+            }
+          </ul>
+        } @else {
+          <ul class="document-list">
+            @for (document of detail.documents; track document.documentId) {
+              <li>
+                <div><strong>{{ document.name }}</strong> <small>{{ document.size }}</small></div>
+                @if (document.url) {
+                  <a [href]="document.url" target="_blank" rel="noopener noreferrer"
+                    [attr.aria-label]="'Open ' + document.name + ' in a new tab'">Open</a>
+                } @else {
+                  <span class="unavailable">File unavailable</span>
+                }
+              </li>
+            } @empty {
+              <li>No documents attached yet.</li>
+            }
+          </ul>
+        }
+      </div>
+      }
+    } @else if (detail.status === 'loading') {
+      <p role="status">Loading asset…</p>
+    } @else if (detail.status === 'missing') {
+      <p>Asset not found.</p>
+    } @else {
+      <p role="alert">Could not load the asset.</p>
+      <button type="button" class="btn" (click)="retry()">Try again</button>
+    }
+  }
+
+  <app-photo-viewer #photoViewer />
+</section>

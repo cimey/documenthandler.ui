@@ -1,0 +1,77 @@
+<section class="assets-page" aria-labelledby="assets-title">
+  <header class="assets-header">
+    <h1 id="assets-title">Assets</h1>
+    <button class="btn btn-primary" type="button" [disabled]="loading || showForm"
+      (click)="showForm = true">Add asset</button>
+  </header>
+
+  @if (showForm) {
+    <form class="asset-panel" #assetForm="ngForm" (ngSubmit)="assetForm.valid && createAsset()">
+      <h2>New asset</h2>
+      <div class="asset-fields">
+        <label>Name <input name="name" [(ngModel)]="draft.name" maxlength="250" required></label>
+        <label>Type
+          <select name="type" [(ngModel)]="draft.type">
+            <option [ngValue]="types.Other">Other</option>
+            <option [ngValue]="types.Property">Property</option>
+            <option [ngValue]="types.Vehicle">Vehicle</option>
+          </select>
+        </label>
+        @switch (draft.type) {
+          @case (types.Property) {
+            <label>Address <input name="address" [(ngModel)]="draft.address" maxlength="500"></label>
+            <label>Property kind <input name="propertyKind" [(ngModel)]="draft.propertyKind" maxlength="100"></label>
+          }
+          @case (types.Vehicle) {
+            <label>Make <input name="make" [(ngModel)]="draft.make" maxlength="100"></label>
+            <label>Model <input name="model" [(ngModel)]="draft.model" maxlength="100"></label>
+            <label>Model year <input type="number" step="1" name="modelYear" [(ngModel)]="draft.modelYear"></label>
+            <label>Registration plate
+              <input name="registrationPlate" [(ngModel)]="draft.registrationPlate" maxlength="32">
+            </label>
+          }
+        }
+        <label class="asset-notes">Notes <textarea name="notes" [(ngModel)]="draft.notes" rows="3"></textarea></label>
+      </div>
+      @if (saveError) {
+        <p role="alert">{{ saveError }}</p>
+      }
+      <div class="asset-actions">
+        <button type="button" class="btn" [disabled]="saving" (click)="closeForm()">Cancel</button>
+        <button type="submit" class="btn btn-primary" [disabled]="assetForm.invalid || !draft.name.trim() || saving">
+          {{ saving ? 'Saving…' : 'Save asset' }}
+        </button>
+      </div>
+    </form>
+  }
+
+  @if (loading) {
+    <p role="status">Loading assets…</p>
+  } @else if (loadError) {
+    <p role="alert">Could not load assets.</p>
+    <button type="button" class="btn" (click)="loadAssets()">Try again</button>
+  } @else if (assets.length === 0) {
+    <p class="asset-panel">No assets yet.</p>
+  } @else {
+    <ul class="asset-list">
+      @for (asset of assets; track asset.id) {
+        <li class="asset-panel">
+          <div class="asset-type">{{ types[asset.type] }}</div>
+          <h2>{{ asset.name }}</h2>
+          @if (asset.propertyDetails; as property) {
+            @if (property.address) { <p>{{ property.address }}</p> }
+            @if (property.propertyKind) { <p>{{ property.propertyKind }}</p> }
+          }
+          @if (asset.vehicleDetails; as vehicle) {
+            @if (vehicle.make || vehicle.model || vehicle.modelYear) {
+              <p>{{ vehicle.make }} {{ vehicle.model }} {{ vehicle.modelYear }}</p>
+            }
+            @if (vehicle.registrationPlate) { <p>{{ vehicle.registrationPlate }}</p> }
+          }
+          <a class="btn btn-primary asset-details-link" [routerLink]="['/assets', asset.id]"
+            [attr.aria-label]="'View details for ' + asset.name">View details</a>
+        </li>
+      }
+    </ul>
+  }
+</section>

@@ -10,64 +10,83 @@
     <div></div>
   </div>
 
-  <div class="profile-container">
+  @if (loading) {
+    <p role="status">Loading profile…</p>
+  } @else if (loadError) {
+    <p role="alert">Could not load your profile.</p>
+    <button type="button" class="btn btn-secondary" (click)="loadProfile()">Try again</button>
+  }
+  <div class="profile-container" *ngIf="profileData as profile">
     <div class="profile-card">
       <!-- Avatar Section -->
       <div class="avatar-section">
-        <div class="avatar-large">{{ profileData.avatar }}</div>
-        <div class="user-info">
-          <h2>{{ profileData.name }}</h2>
-          <p>{{ profileData.company }}</p>
-          <p class="join-date">Member since {{ profileData.joinDate | date: 'MMM yyyy' }}</p>
+        <div class="avatar-large">
+          @if (profile.avatar; as avatar) {
+            <img class="profile-avatar-image" [src]="avatar" alt="">
+          } @else {
+            {{ (profile.fullName || profile.email).slice(0, 2).toUpperCase() }}
+          }
         </div>
-        <button class="btn btn-primary" (click)="startEditing()" *ngIf="!isEditing">Edit Profile</button>
+        <div class="user-info">
+          <h2>{{ profile.fullName || profile.email }}</h2>
+          <p>{{ profile.company }}</p>
+          <p class="join-date">Member since {{ profile.createdAtUtc | date: 'MMM yyyy' }}</p>
+        </div>
+        <button class="btn btn-primary" (click)="startEditing()" *ngIf="!editData">Edit Profile</button>
       </div>
 
       <!-- Contact Information -->
       <div class="profile-section">
         <h3>Contact Information</h3>
-        <div *ngIf="!isEditing" class="info-group">
+        <div *ngIf="!editData" class="info-group">
           <div class="info-item">
             <label>Email</label>
-            <p>{{ profileData.email }}</p>
+            <p>{{ profile.email }}</p>
           </div>
           <div class="info-item">
             <label>Phone</label>
-            <p>{{ profileData.phone }}</p>
+            <p>{{ profile.phone || '—' }}</p>
           </div>
           <div class="info-item">
             <label>Country</label>
-            <p>{{ profileData.country }}</p>
+            <p>{{ profile.country || '—' }}</p>
           </div>
         </div>
 
-        <div *ngIf="isEditing" class="edit-form">
+        <form *ngIf="editData as draft" class="edit-form" #profileForm="ngForm" (ngSubmit)="profileForm.valid && saveProfile()">
           <div class="form-group">
             <label for="name">Full Name</label>
-            <input id="name" type="text" class="form-input" [(ngModel)]="editData.name" name="name" />
+            <input id="name" type="text" class="form-input" [(ngModel)]="draft.fullName" name="name" maxlength="250" required />
           </div>
           <div class="form-group">
             <label for="email">Email</label>
-            <input id="email" type="email" class="form-input" [(ngModel)]="editData.email" name="email" />
+            <input id="email" type="email" class="form-input" [value]="profile.email" readonly />
           </div>
           <div class="form-group">
             <label for="phone">Phone</label>
-            <input id="phone" type="tel" class="form-input" [(ngModel)]="editData.phone" name="phone" />
+            <input id="phone" type="tel" class="form-input" [(ngModel)]="draft.phone" name="phone" maxlength="20" />
           </div>
           <div class="form-group">
             <label for="company">Company</label>
-            <input id="company" type="text" class="form-input" [(ngModel)]="editData.company" name="company" />
+            <input id="company" type="text" class="form-input" [(ngModel)]="draft.company" name="company" maxlength="250" />
           </div>
           <div class="form-group">
             <label for="country">Country</label>
-            <input id="country" type="text" class="form-input" [(ngModel)]="editData.country" name="country" />
+            <input id="country" type="text" class="form-input" [(ngModel)]="draft.country" name="country" maxlength="100" />
           </div>
+          <div class="form-group">
+            <label for="avatar">Avatar URL</label>
+            <input id="avatar" type="url" class="form-input" [(ngModel)]="draft.avatar" name="avatar" maxlength="500" />
+          </div>
+          @if (saveError) { <p role="alert">Could not save your profile. Try again.</p> }
 
           <div class="edit-actions">
-            <button class="btn btn-secondary" (click)="cancelEditing()">Cancel</button>
-            <button class="btn btn-primary" (click)="saveProfile()">Save Changes</button>
+            <button type="button" class="btn btn-secondary" [disabled]="saving" (click)="cancelEditing()">Cancel</button>
+            <button type="submit" class="btn btn-primary" [disabled]="saving || profileForm.invalid || !draft.fullName.trim()">
+              {{ saving ? 'Saving…' : 'Save Changes' }}
+            </button>
           </div>
-        </div>
+        </form>
       </div>
 
       <!-- Account Settings -->

@@ -1,7 +1,7 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { AuthService } from '@auth0/auth0-angular';
-import { catchError, switchMap, take } from 'rxjs';
+import { switchMap, take } from 'rxjs';
 
 const tokenAllowedList = [/^\/api(\/|$)/i, /^https?:\/\/[^/]+\/api\//i];
 
@@ -33,8 +33,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
               }
             })
           )
-        ),
-        catchError(() => next(req))
+        )
       );
     })
   );

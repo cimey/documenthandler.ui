@@ -6,12 +6,14 @@ import { provideAuth0 } from '@auth0/auth0-angular';
 import { routes } from './app.routes';
 import { authConfig } from './auth/auth.config';
 import { authInterceptor } from './interceptors/auth.interceptor';
+import { provideQuillConfig } from 'ngx-quill/config';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
     provideHttpClient(withInterceptors([authInterceptor])),
-    provideAuth0(authConfig)
+    provideAuth0(authConfig),
+    provideQuillConfig({})
   ]
 };

@@ -39,7 +39,18 @@
           [(ngModel)]="formData.type"
           name="type"
         >
-          <option *ngFor="let t of eventTypes" [value]="t.value">{{ t.title }}</option>
+          <option *ngFor="let t of eventTypes" [ngValue]="t.value">{{ t.title }}</option>
+        </select>
+      </div>
+
+      <app-event-asset-picker [(assetId)]="formData.assetId" />
+
+      <div class="form-group">
+        <label for="event-status">Status</label>
+        <select id="event-status" class="form-input" [(ngModel)]="formData.status" name="status">
+          @for (status of statuses; track status.value) {
+            <option [ngValue]="status.value">{{ status.label }}</option>
+          }
         </select>
       </div>
 
@@ -51,7 +62,13 @@
           class="form-input"
           [(ngModel)]="formData.date"
           name="date"
+          required
         />
+      </div>
+
+      <div class="form-group">
+        <label for="dueDate">Due date (optional)</label>
+        <input id="dueDate" type="date" class="form-input" [(ngModel)]="formData.dueDate" name="dueDate" />
       </div>
 
       <div class="form-group">
@@ -67,8 +84,10 @@
       </div>
 
       <div class="modal-footer">
+        @if (submitError) { <p role="alert">{{ submitError }}</p> }
         <button type="button" class="btn btn-secondary" (click)="closeDialog()">Cancel</button>
-        <button type="submit" class="btn btn-primary" [disabled]="!formData.title.trim()">Create Event</button>
+        <button type="submit" class="btn btn-primary"
+          [disabled]="!formData.title.trim() || !formData.date || isSubmitting">Create Event</button>
       </div>
     </form>
   </div>

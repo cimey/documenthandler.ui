@@ -28,6 +28,7 @@ export class App {
   }
 
   get isPublicRoute(): boolean {
-    return this.router.url.startsWith('/welcome');
+    const path = this.router.url.split(/[?#]/, 1)[0];
+    return path === '/welcome' || path === '/logout' || path === '/signed-out';
   }
 }

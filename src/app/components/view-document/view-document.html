@@ -1,9 +1,12 @@
+@if (loading) {
+  <p class="preview-message" role="status">Loading document…</p>
+} @else {
 <div class="view-document-page" *ngIf="!documentNotFound; else notFound">
   <!-- Header -->
   <div class="page-header">
     <button class="back-btn" (click)="goBack()">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M19 12H5M12 19l-7-7 7-7"/>
+        <path d="M19 12H5M12 19l-7-7 7-7" />
       </svg>
       Back
     </button>
@@ -14,11 +17,38 @@
   <!-- Document Content -->
   <div class="document-container" *ngIf="document">
     <!-- Document Preview -->
-    <div class="preview-section">
-      <div class="file-preview-placeholder">
-        <div class="file-type-large">{{ document.fileType.toUpperCase() }}</div>
-        <p>{{ document.name }}</p>
-        <span class="file-size">{{ document.size }}</span>
+    <div class="preview-section" #previewPanel [class.expanded]="previewExpanded">
+      <div class="preview-toolbar">
+        <div class="preview-file">
+          <strong>{{ document.name }}</strong>
+          <span>{{ document.fileType.toUpperCase() }} · {{ document.size }}</span>
+        </div>
+        <div class="preview-controls">
+          @if (previewUrl && isImage) {
+          <button type="button" (click)="zoomImage(-0.25)" [disabled]="imageZoom <= 0.5" aria-label="Zoom out">−</button>
+          <button type="button" (click)="imageZoom = 1" aria-label="Reset image zoom">{{ imageZoom * 100 | number:'1.0-0' }}%</button>
+          <button type="button" (click)="zoomImage(0.25)" [disabled]="imageZoom >= 3" aria-label="Zoom in">+</button>
+          }
+          <button type="button" (click)="previewExpanded = !previewExpanded" [attr.aria-expanded]="previewExpanded">{{ previewExpanded ? 'Restore' : 'Expand' }}</button>
+          @if (previewUrl; as url) {
+          <a [href]="url" target="_blank" rel="noopener noreferrer">Open file ↗</a>
+          }
+        </div>
+      </div>
+      <div class="preview-canvas" [class.image-canvas]="isImage">
+      @if (previewError) {
+      <p class="preview-message" role="alert">{{ previewError }}</p>
+      } @else if (previewUrl; as url) {
+      @if (isImage) {
+      <img class="document-preview-image" [style.width.%]="imageZoom * 100" [src]="url" [alt]="document.name" (error)="previewError = 'Could not display this image. Try Open file.'" />
+      } @else if (pdfPreviewUrl) {
+      <iframe class="document-preview-pdf" [src]="pdfPreviewUrl" [title]="'Preview of ' + document.name"></iframe>
+      } @else {
+      <p class="preview-message">Open this file in a new tab to view it.</p>
+      }
+      } @else {
+      <p class="preview-message" role="status">Loading preview…</p>
+      }
       </div>
     </div>
 
@@ -28,7 +58,7 @@
       <div class="info-header">
         <div>
           <h2>{{ document.name }}</h2>
-          <p class="breadcrumb">
+          <p class="breadcrumb" *ngIf="eventId">
             <a href="javascript:void(0)" (click)="goToEvent()">{{ eventTitle }}</a>
             <span> / </span>
             <span>{{ subSectionName }}</span>
@@ -60,6 +90,24 @@
             <p class="category-tag" [ngClass]="document.category.toLowerCase()">
               {{ document.category }}
             </p>
+            <form class="category-editor" (ngSubmit)="saveCategory()">
+              <label>
+                <span>Change category</span>
+                <select name="documentCategory" [(ngModel)]="selectedCategory" [disabled]="savingCategory"
+                  (ngModelChange)="categoryMessage = ''; categoryError = ''">
+                  <option [ngValue]="null" disabled>Choose a category</option>
+                  @for (category of categories; track category) {
+                    <option [ngValue]="category">{{ category }}</option>
+                  }
+                </select>
+              </label>
+              <button type="submit" class="btn btn-secondary"
+                [disabled]="!selectedCategory || selectedCategory === document.category || savingCategory">
+                {{ savingCategory ? 'Saving…' : 'Save category' }}
+              </button>
+              @if (categoryMessage) { <p role="status">{{ categoryMessage }}</p> }
+              @if (categoryError) { <p role="alert">{{ categoryError }}</p> }
+            </form>
           </div>
           <div class="info-item">
             <label>Reference Number</label>
@@ -97,25 +145,8 @@
       </div>
 
       <!-- Actions -->
-      <div class="action-buttons">
+      <div class="action-buttons" *ngIf="eventId">
         <button class="btn btn-secondary" (click)="goToEvent()">Go to Event</button>
-        <button class="btn btn-primary" (click)="downloadDocument()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="8 17 12 21 16 17"></polyline>
-            <line x1="12" y1="12" x2="12" y2="21"></line>
-            <path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29"></path>
-          </svg>
-          Download
-        </button>
-        <button class="btn btn-danger" (click)="deleteDocument()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="3 6 5 6 21 6"></polyline>
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-            <line x1="10" y1="11" x2="10" y2="17"></line>
-            <line x1="14" y1="11" x2="14" y2="17"></line>
-          </svg>
-          Delete
-        </button>
       </div>
     </div>
   </div>
@@ -127,7 +158,7 @@
     <div class="page-header">
       <button class="back-btn" (click)="goBack()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M19 12H5M12 19l-7-7 7-7"/>
+          <path d="M19 12H5M12 19l-7-7 7-7" />
         </svg>
         Back
       </button>
@@ -141,3 +172,4 @@
     </div>
   </div>
 </ng-template>
+}

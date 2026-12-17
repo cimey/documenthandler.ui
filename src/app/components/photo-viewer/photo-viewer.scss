@@ -1,0 +1,39 @@
+dialog {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(calc(100vw - 2rem), 1000px);
+  max-height: calc(100dvh - 2rem);
+  padding: 1rem;
+  border: 1px solid var(--border-light);
+  border-radius: 16px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+
+  &::backdrop { background: rgb(15 23 42 / 75%); }
+}
+
+header,
+.viewer-navigation {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+header { justify-content: space-between; margin-bottom: 1rem; }
+h3 { margin: 0; overflow-wrap: anywhere; }
+
+img {
+  display: block;
+  max-width: 100%;
+  max-height: 75dvh;
+  margin-inline: auto;
+  object-fit: contain;
+  touch-action: pan-y pinch-zoom;
+}
+
+.viewer-navigation {
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 1rem;
+  font-size: 0.875rem;
+}

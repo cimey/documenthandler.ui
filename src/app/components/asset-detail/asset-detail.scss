@@ -1,0 +1,106 @@
+.asset-page {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+.asset-summary,
+.attachments-panel {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--border-light);
+  border-radius: 12px;
+  background: var(--bg-card);
+  overflow-wrap: anywhere;
+}
+
+.asset-summary { margin: 1rem 0; }
+.asset-summary h1 { margin: 0.25rem 0; }
+.asset-summary p { margin: 0.25rem 0; }
+.asset-summary-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+.asset-edit { margin-bottom: 1rem; }
+.asset-edit-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+
+  label { display: grid; gap: 0.25rem; }
+  input, textarea {
+    min-width: 0;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font: inherit;
+  }
+}
+.asset-edit-notes { grid-column: 1 / -1; }
+.asset-notes { white-space: pre-wrap; }
+
+.asset-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border-light);
+
+  button {
+    border: 0;
+    border-bottom: 2px solid transparent;
+    padding: 0.6rem 1rem;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  button[aria-pressed='true'] {
+    border-bottom-color: currentColor;
+    font-weight: 600;
+  }
+}
+
+.upload-control { margin-bottom: 1rem; }
+.unavailable { color: var(--text-secondary); }
+
+.photo-grid,
+.document-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photo-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+
+  li { min-width: 0; }
+  button {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: 8px;
+    object-fit: cover;
+  }
+}
+
+.document-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.document-list li { padding: 0.75rem 0; border-top: 1px solid var(--border-light); }
+.asset-timeline { margin-top: 1rem; }
+.asset-timeline small { display: block; color: var(--text-secondary); }

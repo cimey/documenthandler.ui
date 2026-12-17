@@ -1,0 +1,54 @@
+<section class="photo-gallery" aria-labelledby="gallery-title">
+  <header class="gallery-header">
+    <h2 id="gallery-title">Photos</h2>
+    <div class="file-upload">
+      <label>
+        Upload a photo
+        <input type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="event-photo-upload-hint"
+          [disabled]="uploading" (change)="uploadPhoto($event)">
+      </label>
+      <small id="event-photo-upload-hint">JPEG, PNG, or WebP · up to 10 MiB</small>
+      @if (uploading) { <p role="status">Uploading…</p> }
+    </div>
+  </header>
+
+  @if (uploadError) {
+    <p class="gallery-message upload-error" role="alert">{{ uploadError }}</p>
+  }
+
+  @if (gallery$ | async; as gallery) {
+    @if (gallery.message) {
+      <p class="gallery-message" role="status">{{ gallery.message }}</p>
+    } @else if (gallery.photos.length === 0) {
+      <p class="gallery-message">No photos added yet.</p>
+    } @else {
+      <ul class="photo-grid">
+        @for (photo of gallery.photos; track photo.documentId) {
+          @let name = photo.document?.name ?? 'Unnamed photo';
+          @let removal = photoRemovals.get(photo.documentId);
+          <li class="photo-card">
+            @if (photo.previewUrl; as url) {
+              <button class="photo-preview" type="button" [attr.aria-label]="'View ' + name"
+                (click)="openPhoto(photo, gallery.photos, photoViewer)">
+                <img [src]="url" alt="" loading="lazy" decoding="async">
+              </button>
+            } @else {
+              <div class="photo-preview preview-unavailable">Preview unavailable</div>
+            }
+            <div class="photo-card-details">
+              <span class="photo-name" [title]="name">{{ name }}</span>
+              <button class="remove-photo" type="button" [disabled]="removal?.pending === true"
+                [attr.aria-label]="removal?.pending ? 'Removing ' + name : 'Remove ' + name + ' from event'"
+                (click)="removePhoto(photo)">{{ removal?.pending ? 'Removing…' : 'Remove from event' }}</button>
+              @if (removal?.failed) {
+                <p class="photo-removal-error" role="alert">Could not remove this photo. Try again.</p>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  }
+
+  <app-photo-viewer #photoViewer />
+</section>

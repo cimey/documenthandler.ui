@@ -28,4 +28,11 @@ export class UnauthorizedLandingComponent {
       appState: { target: '/dashboard' }
     });
   }
+
+  signUp(): void {
+    this.auth.loginWithRedirect({
+      authorizationParams: { screen_hint: 'signup' },
+      appState: { target: '/profile' }
+    });
+  }
 }
